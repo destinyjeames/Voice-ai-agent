@@ -36,4 +36,3 @@ This MVP is a working prototype designed to demonstrate:
 
 ---
 
-## 🧱 Project Structure
