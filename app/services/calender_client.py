@@ -51,3 +51,30 @@ class CalendarService:
             return service.events().insert(calendarId="primary", body=event).execute()
         except Exception as ex:
             raise HTTPException(status_code=500, detail=f"Calendar booking error: {ex}")
+        
+    @staticmethod
+    def cancel_event(event_id: str):
+        """Cancel (delete) an existing calendar event."""
+        try:
+            creds = Credentials.from_authorized_user_file("token.json", SCOPES)
+            service = build("calendar", "v3", credentials=creds)
+            service.events().delete(calendarId="primary", eventId=event_id).execute()
+            return {"status": "cancelled", "event_id": event_id}
+        except Exception as ex:
+            raise HTTPException(status_code=500, detail=f"Cancel error: {ex}")
+
+    @staticmethod
+    def reschedule_event(event_id: str, new_start: datetime, duration_minutes: int = 30):
+        """Reschedule (update start/end times) for an existing event."""
+        try:
+            creds = Credentials.from_authorized_user_file("token.json", SCOPES)
+            service = build("calendar", "v3", credentials=creds)
+
+            event = service.events().get(calendarId="primary", eventId=event_id).execute()
+            event["start"]["dateTime"] = new_start.isoformat()
+            event["end"]["dateTime"] = (new_start + timedelta(minutes=duration_minutes)).isoformat()
+
+            updated = service.events().update(calendarId="primary", eventId=event_id, body=event).execute()
+            return {"status": "rescheduled", "event": updated}
+        except Exception as ex:
+            raise HTTPException(status_code=500, detail=f"Reschedule error: {ex}")

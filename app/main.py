@@ -2,21 +2,22 @@ from fastapi import FastAPI, Request, HTTPException
 from app.models import LogEvent
 from app.services.supabase_client import SupabaseService
 from app.services.calender_client import CalendarService
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 
-app = FastAPI(title="AI Receptionist", version="1.0")
+app = FastAPI(title="Sonva AI", version="1.0")
 
 # ---- SUPABASE ----
-@app.post("/log-event")
+@app.post("/log-event")   # <-- fixed missing '@'
 def log_event(e: LogEvent):
     db = SupabaseService()
     inserted = db.log_event(e.call_id, e.event_type, e.payload)
     return {"status": "ok", "inserted": inserted}
 
+
 # ---- GOOGLE CALENDAR ----
 @app.get("/authorize")
 def authorize():
-    "Return the Google OAuth authorization URL."
+    """Return the Google OAuth authorization URL."""
     cal = CalendarService()
     return {"auth_url": cal.authorize()}
 
@@ -28,18 +29,57 @@ def oauth2callback(request: Request):
         full_url = str(request.url)
         cal = CalendarService()
         cal.oauth_callback(full_url)
-        return {"message": "✅ Google authorization complete. token.json created."}
+        return {"message": "Google authorization complete", "token_saved": True}
     except Exception as e:
-        return {"error": str(e)}
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/book")
 def book_appointment():
+    """Create a test appointment in the authorized Google Calendar."""
     try:
-    
-        "Create a test appointment in the authorized Google Calendar."
         cal = CalendarService()
-        event = cal.book_event("Dental Cleaning", datetime.now() + timedelta(hours=1))
-        return {"status": "ok", "event_id": event.get("id")}
+        event = cal.book_event("Dental Appointment", datetime.now(timezone.utc))
+
+        db = SupabaseService()
+        db.log_event(
+            call_id="demo",
+            event_type="booked",
+            payload={
+                "event_id": event.get("id"),
+                "summary": event.get("summary"),
+                "start": event["start"].get("dateTime"),
+                "end": event["end"].get("dateTime"),
+            },
+        )
+
+        return {"status": "ok", "event": event}
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Booking failed: {e}")
+    
+    
+
+# ---- CANCEL EVENT ----
+@app.post("/cancel")
+def cancel_appointment(event_id: str):
+    cal = CalendarService()
+    result = cal.cancel_event(event_id)
+    db = SupabaseService()
+    db.log_event(call_id="demo-cancel", event_type="cancelled", payload=result)
+    return {"status": "ok", "message": "Booking cancelled", "data": result}
+
+
+# ---- RESCHEDULE EVENT ----
+@app.post("/reschedule")
+def reschedule_appointment(event_id: str, new_start: str):
+    try:
+        new_time = datetime.fromisoformat(new_start)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid datetime format")
+
+    cal = CalendarService()
+    result = cal.reschedule_event(event_id, new_time)
+    db = SupabaseService()
+    db.log_event(call_id="demo-reschedule", event_type="rescheduled", payload=result)
+    return {"status": "ok", "message": "Booking rescheduled", "data": result}
