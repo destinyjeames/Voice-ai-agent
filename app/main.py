@@ -1,10 +1,15 @@
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.staticfiles import StaticFiles
 from app.models import LogEvent
 from app.services.supabase_client import SupabaseService
 from app.services.calender_client import CalendarService
 from datetime import datetime, timezone
+from app.services.livekit_client import LiveKitService
+import os
 
 app = FastAPI(title="Sonva AI", version="1.0")
+static_dir = os.path.join(os.path.dirname(__file__), "static")
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 # ---- SUPABASE ----
 @app.post("/log-event")   # <-- fixed missing '@'
@@ -58,7 +63,6 @@ def book_appointment():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Booking failed: {e}")
     
-    
 
 # ---- CANCEL EVENT ----
 @app.post("/cancel")
@@ -83,3 +87,10 @@ def reschedule_appointment(event_id: str, new_start: str):
     db = SupabaseService()
     db.log_event(call_id="demo-reschedule", event_type="rescheduled", payload=result)
     return {"status": "ok", "message": "Booking rescheduled", "data": result}
+
+
+@app.get("/token")
+def get_livekit_token():
+    """Returns a LiveKit join token for the demo room."""
+    lk = LiveKitService()
+    return lk.create_token()
