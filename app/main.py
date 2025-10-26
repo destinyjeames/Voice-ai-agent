@@ -4,7 +4,6 @@ from app.models import LogEvent
 from app.services.supabase_client import SupabaseService
 from app.services.calender_client import CalendarService
 from datetime import datetime, timezone
-from app.services.livekit_client import LiveKitService
 import os
 
 app = FastAPI(title="Sonva AI", version="1.0")
